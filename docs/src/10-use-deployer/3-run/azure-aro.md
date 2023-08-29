@@ -5,9 +5,7 @@
 A typical setup of the ARO cluster is pictured below:
 ![ARO configuration](images/azure-aro.png)
 
-The ARO cluster is deployed by using the Terraform in combination with the Azure Resource Manager (ARM) template.
-
-When deploying ARO, you can configure the domain name by setting the `openshift.domain_name` attribute. The resulting domain name is managed by Azure, and it must be unique across all ARO instances deployed in Azure. Both the API and Ingress urls are set to be public in the template, so they can be resolved by external clients.
+When deploying ARO, you can configure the domain name by setting the `openshift.domain_name` attribute. The resulting domain name is managed by Azure, and it must be unique across all ARO instances deployed in Azure. Both the API and Ingress urls are set to be public in the template, so they can be resolved by external clients. If you want to use a custom domain and don't have one yet, you buy one from Azure: https://learn.microsoft.com/en-us/azure/app-service/manage-custom-dns-buy-domain.
 
 ## Acquire an Red Hat OpenShift pull secret
 
@@ -28,7 +26,7 @@ If you want to pull the Cloud Pak images from the entitled registry (i.e. an onl
 !!! warning
     As stated for the API key, you can choose to download the entitlement key to a file. However, when we reference the entitlement key, we mean the 80+ character string that is displayed, not the file.
 
-## Verify your permissions in Microsoft Azure
+## Verify your quota and permissions in Microsoft Azure
 
 - Check [Azure resource quota](https://docs.microsoft.com/en-us/azure/openshift/tutorial-create-cluster#before-you-begin) of the subscription - Azure Red Hat OpenShift requires a minimum of 40 cores to create and run an OpenShift cluster.
 - The ARO cluster is provisioned using the `az` command. Ideally, one has to have `Contributor` permissions on the subscription (Azure resources) and `Application administrator` role assigned in the Azure Active Directory. See details [here](https://docs.microsoft.com/en-us/azure/openshift/tutorial-create-cluster#verify-your-permissions).
@@ -40,10 +38,40 @@ You are required to create a Service Principal and get Azure Red Hat OpenShift R
 [Install Azure CLI tool](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-linux?pivots=dnf), and run the commands in your operating system, or
 
 Login to the Microsoft Azure:
+```
+az login
+```
 
-- Azure Cloud CLI: `az login`
-- If your tenant requires Multi-Factor Authentication (MFA), use: `az login --tenant <TENANT_ID>`
-- If you have multiple Azure subscriptions, specify the relevant subscription ID: `az account set --subscription <SUBSCRIPTION_ID>`
+If you have a subscription with multiple tenants, use:
+```
+az login --tenant <TENANT_ID>
+```
+
+Example:
+```bash
+az login --tenant 869930ac-17ee-4dda-bbad-7354c3e7629c8
+To sign in, use a web browser to open the page https://microsoft.com/devicelogin and enter the code AXWFQQ5FJ to authenticate.
+[
+  {
+    "cloudName": "AzureCloud",
+    "homeTenantId": "869930ac-17ee-4dda-bbad-7354c3e7629c8",
+    "id": "72281667-6d54-46cb-8423-792d7bcb1234",
+    "isDefault": true,
+    "managedByTenants": [],
+    "name": "Azure Account",
+    "state": "Enabled",
+    "tenantId": "869930ac-17ee-4dda-bbad-7354c3e7629c8",
+    "user": {
+      "name": "you_user@domain.com",
+      "type": "user"
+    }
+  }
+]
+```
+
+### Set subscription (optional)
+
+If you have multiple Azure subscriptions, specify the relevant subscription ID: `az account set --subscription <SUBSCRIPTION_ID>`
 
 You can list the subscriptions via command:
 ```bash
@@ -78,17 +106,104 @@ az provider register -n Microsoft.Storage --wait
 az provider register -n Microsoft.Authorization --wait
 ```
 
+## Prepare Azure resources
+
+### Set environment variables for Azure
+
+```bash
+export ENV_ID=env_id_in_config_files
+export AZURE_SUBSCRIPTION_ID=your_azure_subscription_id
+export AZURE_RESOURCE_GROUP=${ENV_ID}-rg
+export AZURE_LOCATION=azure_location
+export AZURE_SP=${ENV_ID}-sp
+```
+
+- `AZURE_SUBSCRIPTION_ID`: The id of your Azure subscription. Once logged in, you can retrieve this using the `az account show` command.
+- `AZURE_RESOURCE_GROUP`: The Azure resource group that will hold all resources belonging to the cluster: VMs, load balancers, virtual networks, subnets, etc.. Typically you will create a resource group for every OpenShift cluster you provision.
+- `AZURE_LOCATION`: The Azure location of the resource group, for example `useast` or `westeurope`.
+- `AZURE_SP`: Azure service principal that is used to create the resources on Azure. Typically you will use a service principal for every OpenShift cluster you provision.
+
+Example:
+```bash
+export ENV_ID=pluto-01
+export AZURE_SUBSCRIPTION_ID=72281667-6d54-46cb-8423-792d7bcb1234
+export AZURE_RESOURCE_GROUP=${ENV_ID}-rg
+export AZURE_LOCATION=uksouth
+export AZURE_SP=${ENV_ID}-sp
+```
+
+### Create resource group, service principal and set permissions
+
+First the resource group must be created; this must be the same resource group as specified under `azure.resource_group.name` in the configuration file.
+```bash
+az group create \
+  --name ${AZURE_RESOURCE_GROUP} \
+  --location ${AZURE_LOCATION}
+```
+
+```output
+{
+  "id": "/subscriptions/72281667-6d54-46cb-8423-792d7bcb1234/resourceGroups/pluto-01-rg",
+  "location": "uksouth",
+  "managedBy": null,
+  "name": "pluto-01-rg",
+  "properties": {
+    "provisioningState": "Succeeded"
+  },
+  "tags": null,
+  "type": "Microsoft.Resources/resourceGroups"
+}
+```
+
+Then, create the service principal that will do the installation and assign the `Contributor role`
+```bash
+az ad sp create-for-rbac \
+  --role Contributor \
+  --name ${AZURE_SP} \
+  --scopes /subscriptions/${AZURE_SUBSCRIPTION_ID} > /tmp/${AZURE_SP}-credentials.json
+```
+
+If you only have Contributor access to a resource group, you must specify the resource group scope instead:
+```bash
+az ad sp create-for-rbac \
+  --role Contributor \
+  --name ${AZURE_SP} \
+  --scopes /subscriptions/${AZURE_SUBSCRIPTION_ID}/resourceGroups/pluto-01-rg > /tmp/${AZURE_SP}-credentials.json
+```
+
+Example output in credentials file:
+```output
+{
+  "appId": "a4c39ae9-f9d1-4038-b4a4-ab011e769111",
+  "displayName": "pluto-01-sp",
+  "password": "et-8Q~BzcWaPdpBuKv8O7cvlzFnE38Iw55gUZaiq",
+  "tenant": "869930ac-17ee-4dda-bbad-7354c3e7629c8"
+}
+```
+
+Finally, set the permissions of the service principal to allow creation of the OpenShift cluster
+```bash
+az role assignment create \
+  --role "User Access Administrator" \
+  --assignee-object-id $(az ad sp list --display-name=${AZURE_SP} --query='[].id' -o tsv)
+```
+
+If you do not have permissions to list service principals, you can also run the following commands:
+```bash
+export AZURE_SP_ID=$(jq -r .appId /tmp/${AZURE_SP}-credentials.json)
+az role assignment create \
+  --role "User Access Administrator" \
+  --assignee-object-id $(az ad sp show --id ${AZURE_SP_ID} --query='id' -o tsv)
+```
 
 ## Prepare for running
 
 ### Set environment variables for Azure ARO cluster
 
 ```
-export CPD_AZURE=true
 export CP_ENTITLEMENT_KEY=your_cp_entitlement_key
 ```
 
-- `CPD_AZURE`: This environment variable ensures the that the `$HOME/.azure` directory is mapped into the deployer container
 - `CP_ENTITLEMENT_KEY`: This is the entitlement key you acquired as per the instructions above, this is a 80+ character string
 
 ### Set deployer status directory
@@ -122,7 +237,7 @@ export CPD_CONFIG_GIT_CONTEXT=""
 !!! info
     When specifying a GitHub repository, the contents will be copied under `$STATUS_DIR/cpd-config` and this directory is then set as the configuration directory.    
 
-### Create the secrets needed for ARO
+### Create the secrets needed for ARO deployment
 
 You need to store the OpenShift pull secret in the vault so that the deployer has access to it.
 
@@ -130,6 +245,11 @@ You need to store the OpenShift pull secret in the vault so that the deployer ha
 ./cp-deploy.sh vault set \
     --vault-secret ocp-pullsecret \
     --vault-secret-file /tmp/ocp_pullsecret.json
+
+
+./cp-deploy.sh vault set \
+    --vault-secret ${AZURE_SP}-credentials \
+    --vault-secret-file /tmp/${AZURE_SP}-credentials.json
 ```
 
 ## Run the Cloud Pak Deployer
