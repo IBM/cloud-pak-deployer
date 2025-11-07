@@ -5,35 +5,6 @@
   loop_control:
     loop_var: _current_cp4d_cartridge
 
-# Always generate the preview script to log what will be done
-- block:
-  - name: Generate command preview script to install cartridges
-    set_fact:
-      _apply_cr_command_script: "{{ lookup('template', 'apply-cr-cartridges.j2') }}"
-    vars:
-      _p_preview_script: True 
-
-  - include_role:
-      name: run-command
-    vars:
-      _p_command_description: Generate preview script to install cartridges
-      _p_command: "{{ _apply_cr_command_script }}"
-
-  - name: Copy script to {{ status_dir }}/cp4d/{{ _p_current_cp4d_cluster.project }}-apply-cr-cartridges.sh
-    copy:
-      src: "/tmp/work/preview.sh"
-      dest: "{{ status_dir }}/cp4d/{{ _p_current_cp4d_cluster.project }}-apply-cr-cartridges.sh"
-      remote_src: True
-      mode: u+rwx
-
-  # TODO: Remove patch once fixed in product
-  - name: Patch DashboardService in apply-cr script to workaround defect
-    ansible.builtin.replace:
-      path: "{{ status_dir }}/cp4d/{{ _p_current_cp4d_cluster.project }}-apply-cr-cartridges.sh"
-      regexp: 'kind:\s+dashboardservice'
-      replace: 'kind: DashboardService'
-  when: not cpd_dry_run
-
 - name: Generate apply-cr command to install cartridges
   set_fact:
     _apply_cr_command: "{{ lookup('template', 'apply-cr-cartridges.j2') }}"
@@ -43,7 +14,6 @@
 - name: Show apply-cr command for install cartridges
   debug:
     var: _apply_cr_command
-
 
 - include_role:
     name: run-command
