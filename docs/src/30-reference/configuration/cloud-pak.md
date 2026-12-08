@@ -483,6 +483,9 @@ ElasticSearch, Logstash and Kibana stack.
 | agent_key           | License key for agent to be configured   | No | |
 | instana_admin_user  | Instana admin user to be configured | Yes | |
 | instana_admin_pass  | Instana admin user password to be set (if different from global password) | No | |
+| instana_token_secret | Token secret for the Instana core configuration. A random value is generated if not specified | No | |
+| instana_smtp_password | SMTP password for the Instana e-mail configuration. A random value is generated if not specified | No | |
+| instana_service_provider_key_password | Password for the SAML/OIDC service provider key. A random value is generated if not specified | No | |
 | install_agent       | Must the Instana agent be installed? | Yes | true, false |
 | integrate_aimanager | Must Instana be integrated with AI Manager? | Yes | true, false |
 | integrate_turbonomic | Must Instana be integrated with Turbonomic? | No | true, false |
