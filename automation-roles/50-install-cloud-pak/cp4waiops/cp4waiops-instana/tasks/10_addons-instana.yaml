@@ -39,6 +39,16 @@
     var: current_admin_pass
 
 
+# Secrets used in instana-config.j2. Values can be set in the feature configuration;
+# if not specified, a random value is generated for this run.
+- name: 🚀 INSTANA - Set INSTANA token secret, SMTP password and service provider key password
+  set_fact:
+    tokenSecret: "{{ current_cp4waiops_feature.instana_token_secret | default(lookup('password', '/dev/null chars=ascii_letters,digits length=24')) }}"
+    smtpPassword: "{{ current_cp4waiops_feature.instana_smtp_password | default(lookup('password', '/dev/null chars=ascii_letters,digits length=24')) }}"
+    serviceProviderKeyPassword: "{{ current_cp4waiops_feature.instana_service_provider_key_password | default(lookup('password', '/dev/null chars=ascii_letters,digits length=24')) }}"
+  no_log: true
+
+
 
 
 - name: 🚀 INSTANA - Check cert-manager
