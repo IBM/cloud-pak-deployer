@@ -584,24 +584,97 @@ def deploy_local(deployer_env):
         message='Deployment started successfully in local context'
     )
 
+def get_current_pod_image():
+    """
+    Retrieves the container image of the currently running pod in OpenShift.
+    Returns None if not running in a pod or if retrieval fails.
+    """
+    hostname = os.getenv('HOSTNAME')
+    if not hostname:
+        logger.debug('HOSTNAME environment variable not set, cannot determine current pod image')
+        return None
+
+    oc_get_pod = ['oc', 'get', f'-n={deployer_project}', 'pod', hostname, '-o=json']
+    logger.debug('Get current pod info: {}'.format(oc_get_pod))
+
+    try:
+        process = subprocess.Popen(
+            oc_get_pod,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            universal_newlines=True
+        )
+        stdout, stderr = process.communicate()
+        if process.returncode == 0:
+            pod_info = json.loads(stdout)
+            containers = pod_info.get('spec', {}).get('containers', [])
+            for container in containers:
+                if container.get('name') == 'cloud-pak-deployer':
+                    image = container.get('image')
+                    logger.info(f'Current pod container image found: {image}')
+                    return image
+            if containers:
+                image = containers[0].get('image')
+                logger.info(f'Current pod first container image found: {image}')
+                return image
+        else:
+            logger.warning(f'Failed to get current pod info: {stderr.strip()}')
+    except Exception as e:
+        logger.error(f'Error while getting current pod image: {type(e).__name__}: {e}')
+
+    return None
+
 def deploy_openshift(deployer_env):
 
     deployer_start_file = f'{deployer_dir}/scripts/deployer/assets/cloud-pak-deployer-start.yaml'
     
-    # Debug: Show content of deployer-start file
+    current_image = get_current_pod_image()
+    deployer_start_content = None
+
     try:
         with open(deployer_start_file, 'r') as f:
-            deployer_start_content = f.read()
-            logger.debug(f'Content of {deployer_start_file}:\n{deployer_start_content}')
-    except Exception as e:
-        logger.error(f'Failed to read deployer-start file: {e}')
-    
-    deploy_command=['oc','create','-f', deployer_start_file]
-    logger.debug('deploy command: {}'.format(deploy_command))
+            deployer_start_obj = yaml.safe_load(f)
 
-    process = subprocess.Popen(deploy_command,
-                    universal_newlines=True,
-                    env=deployer_env)
+        if current_image and deployer_start_obj:
+            logger.info(f'Setting cloud-pak-deployer-start image to current pod image: {current_image}')
+            containers = deployer_start_obj.get('spec', {}).get('containers', [])
+            for container in containers:
+                if container.get('name') == 'cloud-pak-deployer':
+                    container['image'] = current_image
+            deployer_start_content = yaml.safe_dump(deployer_start_obj)
+        elif deployer_start_obj:
+            deployer_start_content = yaml.safe_dump(deployer_start_obj)
+
+        logger.debug(f'Content of deployer-start YAML:\n{deployer_start_content}')
+    except Exception as e:
+        logger.error(f'Failed to read or parse deployer-start file: {e}')
+
+    if deployer_start_content:
+        deploy_command = ['oc', 'create', '-f', '-']
+        logger.debug('deploy command: {}'.format(deploy_command))
+        process = subprocess.Popen(
+            deploy_command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            universal_newlines=True,
+            env=deployer_env
+        )
+        stdout, stderr = process.communicate(input=deployer_start_content)
+        if process.returncode != 0:
+            logger.error(f'Failed to create cloud-pak-deployer-start pod: {stderr}')
+            return DeployResponse(
+                status='error',
+                message=f'Failed to create cloud-pak-deployer-start pod: {stderr.strip()}'
+            )
+    else:
+        deploy_command = ['oc', 'create', '-f', deployer_start_file]
+        logger.debug('deploy command: {}'.format(deploy_command))
+        process = subprocess.Popen(
+            deploy_command,
+            universal_newlines=True,
+            env=deployer_env
+        )
 
     return DeployResponse(
         status='running',
