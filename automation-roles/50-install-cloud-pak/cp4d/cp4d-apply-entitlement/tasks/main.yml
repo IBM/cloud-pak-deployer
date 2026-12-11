@@ -1,4 +1,14 @@
 ---
+# Workaround: the watsonx.ai inference meter definition must carry the addOnId label
+# before apply-entitlement is run, otherwise the entitlement is not applied to it
+- name: Apply workaround for applying entitlements
+  command: >-
+    oc label ibmservicemeterdefinitions watsonx-ai-runtime-inference
+    -n {{ current_cp4d_cluster.project }} icpdsupport/addOnId=watsonx_ai_ifm --overwrite
+  register: _label_result
+  failed_when: false
+  when: not cpd_dry_run
+
 - include_tasks: cp4d-apply-multiple-entitlements.yml
   when: _p_cp4d_entitlement | type_debug == 'list'
 
