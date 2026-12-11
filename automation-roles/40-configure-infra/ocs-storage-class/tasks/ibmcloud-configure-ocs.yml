@@ -51,7 +51,6 @@
       --output json
   register: _ocs_nodes
 
-# TODO: Remove debug
 - name: Show ODF nodes
   debug:
     var: _ocs_nodes
@@ -60,7 +59,7 @@
   set_fact:
     _ocs_node_ips: "{{ _ocs_nodes.stdout | from_json | json_query(get_ips) | list }}"
   vars:
-    get_ips: "[*].networkInterfaces[0].ipAddress"
+    get_ips: "[*].id"
 
 - name: Label the ODF nodes as infra
   command: |

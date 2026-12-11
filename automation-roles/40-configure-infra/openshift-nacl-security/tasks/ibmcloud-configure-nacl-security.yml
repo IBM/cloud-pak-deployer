@@ -17,11 +17,14 @@
   shell: ibmcloud oc cluster ls --provider vpc-gen2 --output json
   register: _all_oc_clusters_output
 
-- set_fact:
-    _all_oc_clusters: "{{ _all_oc_clusters_output.stdout }}"
+- debug:
+    var: _all_oc_clusters_output
 
 - set_fact:
-    _current_cluster: "{{ _all_oc_clusters | json_query(query) | first | default({}) }}"
+    _all_oc_clusters: "{{ _all_oc_clusters_output.stdout | from_json }}"
+
+- set_fact:
+    _current_cluster: "{{ _all_oc_clusters | json_query(query) | default([], true) | first | default({}) }}"
   vars:
     query: >-
       [?name=='{{ _p_openshift_cluster.name }}']
