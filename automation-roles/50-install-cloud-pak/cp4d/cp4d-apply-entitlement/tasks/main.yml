@@ -1,4 +1,10 @@
 ---
+- name: Apply workaround for applying entitlements
+  shell: |
+    oc label ibmservicemeterdefinitions watsonx-ai-runtime-inference \
+      -n {{ current_cp4d_cluster.project }} icpdsupport/addOnId=watsonx_ai_ifm --overwrite || true
+  failed_when: false
+
 - include_tasks: cp4d-apply-multiple-entitlements.yml
   when: _p_cp4d_entitlement | type_debug == 'list'
 
