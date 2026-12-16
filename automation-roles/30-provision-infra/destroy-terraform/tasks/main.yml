@@ -81,7 +81,7 @@
       _plan_log: "{{ lookup('file', status_dir + '/terraform/plan.log') }}"
 
   - set_fact:
-      _destroy_result: "{{ _plan_log | regex_search('([0-9]+) to destroy', '\\1') }}"
+      _destroy_result: "{{ _plan_log | regex_search('([0-9]+) to destroy', '\\1') | default(['0'], true) }}"
 
   - name: Show destroy results
     debug:
