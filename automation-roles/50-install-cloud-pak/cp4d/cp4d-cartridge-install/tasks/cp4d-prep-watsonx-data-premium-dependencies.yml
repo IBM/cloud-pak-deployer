@@ -1,0 +1,21 @@
+---
+# Equivalent of: oc adm policy add-scc-to-user privileged -z wxd-opensearch-sa -n <cpd operands project>
+- name: Add privileged SCC to service account wxd-opensearch-sa
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: system:openshift:scc:privileged
+        namespace: "{{ _p_current_cp4d_cluster.project }}"
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: ClusterRole
+        name: system:openshift:scc:privileged
+      subjects:
+      - kind: ServiceAccount
+        name: wxd-opensearch-sa
+        namespace: "{{ _p_current_cp4d_cluster.project }}"
+  when: 
+  - not cpd_dry_run
