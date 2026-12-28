@@ -477,7 +477,7 @@ while (( "$#" )); do
     ;;
   --vault-password*)
     if [[ "$1" =~ "=" ]] && [ ! -z "${1#*=}" ] && [ "${1#*=:0:1}" != "-" ];then
-      export VAULT_PASSWORD="${1#*=}"
+      export VAULT_PASSWORD="${1#*=}" # HashiCorpIgnore
       shift 1
     else if [ -n "$2" ] && [ ${2:0:1} != "-" ];then
       export VAULT_PASSWORD=$2
@@ -774,11 +774,12 @@ if ! $INSIDE_CONTAINER;then
       --build-arg CPD_OLM_UTILS_V4_IMAGE=${CPD_OLM_UTILS_V4_IMAGE} \
       --platform linux/${IMAGE_ARCH} \
       ${SCRIPT_DIR}
-    if "$CPD_CLEANUP";then 
+    BUILD_EXIT_CODE=$?
+    if "$CPD_CLEANUP";then
       echo "Cleaning up old Cloud Pak Deployer images..."
       ${CPD_CONTAINER_ENGINE} image prune -f --filter label=product=cloud-pak-deployer
-    fi 
-    exit $?
+    fi
+    exit ${BUILD_EXIT_CODE}
   fi
 fi
 
